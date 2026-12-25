@@ -36,13 +36,19 @@ Once a finding has enough static evidence, report it; if evidence remains insuff
 
 Executable validation, Opus, `--deep`, retries, and fixes each require explicit user intent. Do not infer that intent from risk, difficulty, a failed review, or a review request.
 
-Use Fable 5.1 only when the user explicitly requests Fable.
+Honor the user's model selection. Use Fable only when explicitly requested. If the user requests `low`, `medium`, `high`, `xhigh` or `max`, pass `--effort <level>` to override the default for this run.
+
+- `sonnet` and `sonnet5.6` select `claude-sonnet-5-6`.
+- `opus` and `opus5.6` select `claude-opus-5-6`. `fable` and `fable5.2` select `claude-fable-5-2`.
+- `haiku5.5` selects `claude-haiku-5-5`. Pass `haiku` through to Claude Code.
+- Preserve explicit versions such as `sonnet5.5`, `opus5.5`, `fable5.1`, `sonnet5`, `opus5`, `fable5` and `opus4.8`. The bridge also recognizes `opus 4.8` and `opsu4.8`.
+
+Only when the user asks Claude Code to choose the version, pass `--model cli:sonnet`, `cli:opus`, `cli:fable` or `cli:haiku` for the requested family. The CLI may resolve a different version from the bridge default. Preserve an explicit version even when it is absent from the CLI list. Never switch models automatically.
 
 ## Model Selection
 
-- Use `claude-sonnet-5-5` by default for an ordinary review.
-- Use `claude-opus-5-5` only when the user explicitly asks for Opus or `--deep`.
-- Normalize shorthand only after the user selects a model: `sonnet` and `sonnet5.5` -> `claude-sonnet-5-5`; explicit `sonnet5` and `sonnet-5` -> `claude-sonnet-5`; `opus` and `opus5.5` -> `claude-opus-5-5`; `fable` and `fable5.1` -> `claude-fable-5-1`; explicit `opus5` and `fable5` remain pinned to version 5; explicit legacy `opus4.8`, `opus 4.8`, and clear `opsu4.8` typos -> `claude-opus-4-8`.
+- Use `claude-sonnet-5-6` by default for an ordinary review.
+- For an explicit Opus request, use `--model opus`. Use `--deep` for an explicit deep pass with Opus 5.6 and `xhigh` effort. Without `--deep` or an explicit effort request, leave effort to Claude Code.
 
 ## Review Prompt
 
@@ -79,8 +85,8 @@ If using this skill from its installed plugin cache, resolve the helper relative
 
 Useful options:
 
-- `--model claude-sonnet-5-5` for the default ordinary review model.
-- `--deep` only when the user explicitly requests a deeper Opus pass.
+- `--model claude-sonnet-5-6` for the default ordinary review model.
+- `--deep` for an explicitly requested deep review with Opus and `xhigh` effort.
 - `--timeout <duration>` to override the hard limit; the default is `15m0s`, `45m0s` for model names containing `opus`, or `60m0s` for model names containing `fable`.
 - `--scope "<scope>"` to preserve the user's exact target.
 

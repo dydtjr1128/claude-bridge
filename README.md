@@ -12,7 +12,7 @@ This plugin is for Codex users who want a convenient way to ask the local Claude
 
 ## Requirements
 
-- Claude Code CLI installed and available as `claude`.
+- Claude Code CLI available as `claude`. Use [v2.1.354 or later](https://code.claude.com/docs/en/model-config#model-aliases) for Sonnet and Opus 5.6.
 - A working Claude CLI login or API configuration.
 - Codex with local plugin support.
 
@@ -127,7 +127,7 @@ Use it when you want:
 - a second-pass review of local changes;
 - a sanity check before shipping;
 - another model's view on Codex review findings;
-- a mostly routine review where Sonnet 5.5 is sufficient.
+- a mostly routine review where Sonnet 5.6 is sufficient.
 
 Example prompts:
 
@@ -155,10 +155,10 @@ Example prompts:
 ```text
 Use $adversarial-review to challenge this caching design.
 Use $adversarial-review to look for race conditions and rollback risks.
-Use $adversarial-review with Opus if this change is high risk.
+Use $adversarial-review with xhigh effort to challenge this rollout plan.
 ```
 
-The default guidance uses Sonnet 5.5. Opus 5.5 and `--deep` require explicit user intent; risk or complexity alone does not select them.
+Adversarial review defaults to Opus 5.6 with `high` effort and a 45-minute limit. An explicit `--model` overrides the default.
 
 ### `$rescue`
 
@@ -185,19 +185,28 @@ To allow more time for one review, use `node .\scripts\claude-bridge.mjs review 
 
 ## Model Selection
 
-Claude Bridge normalizes common shorthand before calling Claude CLI:
+| Claude Bridge selection | Model |
+| --- | --- |
+| `review`, `rescue`, `setup`, `sonnet`, `sonnet5.6` | Sonnet 5.6 (`claude-sonnet-5-6`) |
+| `adversarial-review` | Opus 5.6 (`claude-opus-5-6`) with `high` effort |
+| Explicit `--deep` on any review or rescue | Opus 5.6 (`claude-opus-5-6`) with `xhigh` effort |
+| Explicit `fable`, `fable5.2` | Fable 5.2 (`claude-fable-5-2`) |
+| Explicit `haiku5.5` | Haiku 5.5 (`claude-haiku-5-5`) |
 
-- `sonnet` or `sonnet5.5` -> `claude-sonnet-5-5`; explicit `sonnet5` or `sonnet-5` -> `claude-sonnet-5`
-- `opus` or `opus5.5` -> `claude-opus-5-5`; `fable` or `fable5.1` -> `claude-fable-5-1`
-- Explicit `opus5` / `claude-opus-5` and `fable5` / `claude-fable-5` remain pinned to version 5
-- `opus4.8`, `opus-4-8`, or `opus 4.8` -> `claude-opus-4-8`
+Use `--model` with an alias or a full [Anthropic model ID](https://platform.claude.com/docs/en/models/overview). Versioned choices such as `sonnet5.5`, `opus5.5`, `fable5.1`, `sonnet5`, `opus5`, `fable5` and `opus4.8` stay pinned. The bridge passes `haiku` and unknown IDs through to Claude Code.
 
-Canonical IDs follow the [Anthropic model reference](https://platform.claude.com/docs/en/models/overview). Fable is selected only when explicitly requested; `--deep` selects Opus 5.5. Unknown model IDs pass through unchanged. Standard models use a 15-minute timeout, Opus uses 45 minutes, and Fable uses 60 minutes. An explicit `--timeout` replaces the default and can be shorter or longer.
+Claude Code's [model aliases](https://code.claude.com/docs/en/model-config#model-aliases) can resolve to different versions depending on the account and provider. Use `--model cli:sonnet`, `cli:opus`, `cli:fable` or `cli:haiku` to let Claude Code resolve that family for one run. For example, `--model opus` requests Opus 5.6, `--model "Claude Opus 5.5"` pins 5.5 and `--model cli:opus` forwards `opus`. All three keep the 45-minute Opus timeout. The bridge never retries with a different version.
+
+Other explicit version shortcuts include `opus4.7`, `opus4.6`, `haiku4.5`, `mythos5.2` and `mythos5.1`. Check model access for your account before selecting a restricted model.
+
+Use `--effort` with `low`, `medium`, `high`, `xhigh` or `max` to override the [reasoning effort](https://code.claude.com/docs/en/model-config#adjust-effort-level) for one run. The bridge checks `--effort` first, then `--deep`, then the command default. For example, `adversarial-review --deep` uses `xhigh` with the same 45-minute Opus timeout. Ordinary review and rescue leave effort to Claude Code unless you pass `--deep` or `--effort`. Choosing `--model opus` or `--model opus5.6` by itself changes only the model. The `CLAUDE_CODE_EFFORT_LEVEL` environment variable takes precedence in Claude Code, and organizational limits can cap the level.
+
+Standard models use a 15-minute timeout, Opus uses 45 minutes, and Fable uses 60 minutes. An explicit `--timeout` replaces the default and can be shorter or longer.
 
 Default model policy:
 
-- Use `claude-sonnet-5-5` for the default review, challenge pass, investigation, and fix planning.
-- Use `claude-opus-5-5` or `--deep` only when the user explicitly requests Opus.
+- Use `claude-sonnet-5-6` by default for ordinary reviews, investigations and fix planning.
+- Use `claude-opus-5-6` for adversarial reviews by default. Other commands require an explicit request for Opus or `--deep`.
 - Do not add reviewers, retry, or switch models automatically after a failed or incomplete pass.
 
 Setup uses one two-minute deadline across the version and smoke probes; `--timeout` overrides it. A failed version probe or exhausted budget skips the smoke request. Unknown options and conflicting `--model` / `--deep` are rejected before execution.
@@ -218,7 +227,7 @@ Complete one bounded pass within the helper-selected timeout, including any expl
 Do not retry, add reviewers, expand the scope, or switch to a deeper model automatically.
 If the available time or evidence is insufficient, return the supported findings and state the remaining gap.
 
-Local verification is limited to static file and line inspection. Executable validation, Opus, `--deep`, retries, and fixes each require explicit user intent.
+Local verification is limited to static file and line inspection. Executable validation, `--deep`, effort overrides, retries and fixes each require explicit user intent.
 
 ## Output Handling
 

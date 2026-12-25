@@ -10,8 +10,12 @@ const ROOT_DIR = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PROMPT_DIR = path.join(ROOT_DIR, "prompts");
 const VALID_COMMANDS = new Set(["setup", "review", "adversarial-review", "rescue"]);
 const BOOLEAN_OPTIONS = new Set(["json", "dry-run", "deep", "help", "allow-edits"]);
-const VALUE_OPTIONS = new Set(["cwd", "output-dir", "timeout", "language", "scope", "model"]);
+const VALUE_OPTIONS = new Set(["cwd", "output-dir", "timeout", "language", "scope", "model", "effort"]);
+const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const SETUP_OPTIONS = new Set(["cwd", "timeout", "json", "help"]);
+const SONNET = "claude-sonnet-5-6";
+const OPUS = "claude-opus-5-6";
+const FABLE = "claude-fable-5-2";
 export const CLAUDE_DEFAULT_TIMEOUT = "15m0s";
 export const CLAUDE_SLOW_MODEL_TIMEOUT = "45m0s";
 export const CLAUDE_FABLE_TIMEOUT = "60m0s";
@@ -29,6 +33,11 @@ export function defaultTimeoutForModel(model) {
     return CLAUDE_SLOW_MODEL_TIMEOUT;
   }
   return CLAUDE_DEFAULT_TIMEOUT;
+}
+
+function defaultEffort(command, deep) {
+  if (deep) return "xhigh";
+  return command === "adversarial-review" ? "high" : undefined;
 }
 
 export function buildClaudeArgs(prompt, options = {}) {
@@ -50,6 +59,9 @@ export function buildClaudeArgs(prompt, options = {}) {
   if (options.model) {
     args.push("--model", options.model);
   }
+  if (options.effort) {
+    args.push("--effort", options.effort);
+  }
   if (options.outputFormat) {
     args.push("--output-format", options.outputFormat);
   }
@@ -61,9 +73,9 @@ function usage() {
   console.log([
     "Usage:",
     "  node scripts/claude-bridge.mjs setup [--timeout <duration>] [--json]",
-    "  node scripts/claude-bridge.mjs review [--model <model>|--deep] [--timeout <duration>] [--language <lang>] [--scope <text>] [focus ...]",
-    "  node scripts/claude-bridge.mjs adversarial-review [--model <model>|--deep] [--timeout <duration>] [--language <lang>] [--scope <text>] [focus ...]",
-    "  node scripts/claude-bridge.mjs rescue [--model <model>|--deep] [--timeout <duration>] [--language <lang>] [--scope <text>] [request ...]",
+    "  node scripts/claude-bridge.mjs review [--model <model>|--deep] [--effort <level>] [--timeout <duration>] [--language <lang>] [--scope <text>] [focus ...]",
+    "  node scripts/claude-bridge.mjs adversarial-review [--model <model>|--deep] [--effort <level>] [--timeout <duration>] [--language <lang>] [--scope <text>] [focus ...]",
+    "  node scripts/claude-bridge.mjs rescue [--model <model>|--deep] [--effort <level>] [--timeout <duration>] [--language <lang>] [--scope <text>] [request ...]",
     "",
     "Options:",
     "  --cwd <path>          Run from this repository path.",
@@ -71,7 +83,10 @@ function usage() {
     `  --timeout <duration>  Stop setup after ${CLAUDE_SETUP_TIMEOUT}, or a review after ${CLAUDE_DEFAULT_TIMEOUT} (Opus: ${CLAUDE_SLOW_MODEL_TIMEOUT}; Fable: ${CLAUDE_FABLE_TIMEOUT}).`,
     "  --dry-run             Print the generated prompt without calling Claude.",
     "  --json                Print machine-readable wrapper output.",
-    "  --deep                Select claude-opus-5-5 when explicitly requested.",
+    `  --model <model>       Defaults to ${OPUS} for adversarial-review and ${SONNET} for review and rescue.`,
+    "                        Use cli:sonnet, cli:opus, cli:fable or cli:haiku to let Claude Code select the version.",
+    `  --effort <level>      Request ${EFFORT_LEVELS.join(", ")} for this run. Adversarial review defaults to high.`,
+    `  --deep                Select ${OPUS} with xhigh effort by default, including in adversarial review.`,
     "  --allow-edits         Enable Edit and Write for an explicitly requested rescue fix."
   ].join("\n"));
 }
@@ -122,6 +137,9 @@ export function validateCommandOptions(command, options, positionals = []) {
   if (options["allow-edits"] && command !== "rescue") {
     throw new Error("--allow-edits is only valid for rescue.");
   }
+  if (options.effort !== undefined && !EFFORT_LEVELS.includes(options.effort)) {
+    throw new Error(`Invalid --effort. Choose one of ${EFFORT_LEVELS.join(", ")}.`);
+  }
   if (options.deep && options.model) {
     throw new Error("Use either --deep or --model, not both.");
   }
@@ -145,20 +163,31 @@ export function parseDuration(value) {
   return totalMs;
 }
 
-export function normalizeModel(model, _command, deep) {
+export function normalizeModel(model, command, deep) {
   if (!model) {
-    return deep ? "claude-opus-5-5" : "claude-sonnet-5-5";
+    return deep || command === "adversarial-review" ? OPUS : SONNET;
   }
   const normalized = String(model).trim().toLowerCase();
-  if (normalized === "opus" || normalized === "claude-opus") return "claude-opus-5-5";
-  if (normalized === "fable" || normalized === "claude-fable") return "claude-fable-5-1";
-  if (normalized === "sonnet" || normalized === "claude-sonnet") return "claude-sonnet-5-5";
+  const cliAlias = /^cli:(sonnet|opus|fable|haiku)$/.exec(normalized);
+  if (cliAlias) return cliAlias[1];
+  if (normalized === "opus" || normalized === "claude-opus") return OPUS;
+  if (normalized === "fable" || normalized === "claude-fable") return FABLE;
+  if (normalized === "sonnet" || normalized === "claude-sonnet") return SONNET;
   if (normalized === "opsu4.8") return "claude-opus-4-8";
   // Only normalize known, explicitly versioned aliases. Preserve custom model IDs.
-  const match = /^(?:claude-)?(opus|fable|sonnet)[ -]?(\d+(?:[. -]\d+)?)$/.exec(normalized);
+  const match = /^(?:claude[ -])?(opus|fable|sonnet|haiku|mythos)[ -]?(\d+(?:[. -]\d+)?)$/.exec(normalized);
   if (match) {
     const version = match[2].replace(/[. ]/g, "-");
-    const known = { opus: ["5-5", "5", "5-0", "4-8"], fable: ["5-1", "5", "5-0"], sonnet: ["5-5", "5", "5-0"] };
+    if (match[1] === "haiku" && version === "4-5" && normalized !== "claude-haiku-4-5") {
+      return "claude-haiku-4-5-20251001";
+    }
+    const known = {
+      opus: ["5-6", "5-5", "5", "5-0", "4-8", "4-7", "4-6"],
+      fable: ["5-2", "5-1", "5", "5-0"],
+      sonnet: ["5-6", "5-5", "5", "5-0"],
+      haiku: ["5-5"],
+      mythos: ["5-2", "5-1"]
+    };
     if (known[match[1]].includes(version)) {
       return `claude-${match[1]}-${version === "5-0" ? "5" : version}`;
     }
@@ -281,15 +310,16 @@ export function runSetupCheck(options = {}, dependencies = {}) {
   const remainingMs = deadline - now();
   const versionReport = commandReport(version);
   if (version.status !== 0 || version.error || remainingMs <= 0) {
-    return { ready: false, timeout, version: versionReport, smoke: {
+    return { ready: false, model: SONNET, timeout, version: versionReport, smoke: {
       skipped: true, reason: remainingMs <= 0 ? "Setup deadline exhausted." : "Version probe failed."
     } };
   }
   const smoke = execute("claude", buildClaudeArgs("Respond with exactly: OK", {
-    model: "claude-sonnet-5-5"
+    model: SONNET
   }), { cwd, timeoutMs: remainingMs });
   return {
     ready: !smoke.error && smoke.status === 0 && now() <= deadline && outputText(smoke.stdout).trim() === "OK",
+    model: SONNET,
     timeout,
     version: versionReport,
     smoke: commandReport(smoke)
@@ -308,6 +338,7 @@ function handleClaudeCommand(command, options, positionals) {
   const userFocus = positionals.join(" ").trim() || "No extra focus provided.";
   const language = options.language ?? "Korean unless the user requested another language";
   const model = normalizeModel(options.model, command, Boolean(options.deep));
+  const selection = { model, effort: options.effort ?? defaultEffort(command, options.deep) };
   const timeout = String(options.timeout ?? defaultTimeoutForModel(model)).trim();
   const timeoutMs = parseDuration(timeout);
   const outputDir = path.resolve(
@@ -332,7 +363,7 @@ function handleClaudeCommand(command, options, positionals) {
   if (options["dry-run"]) {
     printOutput({
       command,
-      model,
+      ...selection,
       timeout,
       timedOut: false,
       prompt,
@@ -345,7 +376,7 @@ function handleClaudeCommand(command, options, positionals) {
   fs.writeFileSync(promptFile, prompt, "utf8");
 
   const claude = run("claude", buildClaudeArgs(prompt, {
-    model,
+    ...selection,
     outputFormat: "json",
     allowEdits: Boolean(options["allow-edits"])
   }), { cwd, timeoutMs });
@@ -361,7 +392,7 @@ function handleClaudeCommand(command, options, positionals) {
   const payload = {
     command,
     label: commandLabel(command),
-    model,
+    ...selection,
     timeout,
     timedOut,
     status: claude.status,

@@ -31,29 +31,31 @@ test("parseDuration accepts bounded duration syntax and rejects invalid values",
 test("default timeout scales with the selected Claude model", async () => {
   const bridge = await loadBridge();
 
-  assert.equal(bridge.defaultTimeoutForModel("claude-sonnet-5-5"), "15m0s");
+  assert.equal(bridge.defaultTimeoutForModel("claude-sonnet-5-6"), "15m0s");
   assert.equal(bridge.defaultTimeoutForModel("claude-opus-5"), "45m0s");
   assert.equal(bridge.defaultTimeoutForModel("claude-opus-4-8"), "45m0s");
   assert.equal(bridge.defaultTimeoutForModel("team-fable-reviewer"), "60m0s");
 });
 
-test("explicit legacy Opus aliases stay pinned while deep selects Opus 5.5", async () => {
+test("explicit legacy Opus aliases stay pinned while deep selects Opus 5.6", async () => {
   const bridge = await loadBridge();
 
   for (const model of ["opus5", "opus-5", "opus 5", "claude-opus-5"]) {
     assert.equal(bridge.normalizeModel(model, "review", false), "claude-opus-5", model);
   }
-  assert.equal(bridge.normalizeModel(undefined, "review", true), "claude-opus-5-5");
+  assert.equal(bridge.normalizeModel(undefined, "review", true), "claude-opus-5-6");
   for (const model of ["opus4.8", "opus 4.8", "claude-opus-4-8", "CLAUDE-OPUS-4-8"]) {
     assert.equal(bridge.normalizeModel(model, "review", false), "claude-opus-4-8", model);
   }
 });
 
-test("review commands default to Claude Sonnet 5.5 without explicit deep mode", async () => {
+test("Claude defaults to Opus 5.6 for adversarial review and Sonnet 5.6 for review and rescue", async () => {
   const bridge = await loadBridge();
 
-  assert.equal(bridge.normalizeModel(undefined, "review", false), "claude-sonnet-5-5");
-  assert.equal(bridge.normalizeModel(undefined, "adversarial-review", false), "claude-sonnet-5-5");
+  assert.equal(bridge.normalizeModel(undefined, "review", false), "claude-sonnet-5-6");
+  assert.equal(bridge.normalizeModel(undefined, "adversarial-review", false), "claude-opus-5-6");
+  assert.equal(bridge.normalizeModel("sonnet", "adversarial-review", false), "claude-sonnet-5-6");
+  assert.equal(bridge.normalizeModel(undefined, "rescue", false), "claude-sonnet-5-6");
 });
 
 test("default review scope covers all uncommitted work", async () => {
@@ -151,7 +153,7 @@ test("Claude reviews use isolated read-only-oriented arguments", async () => {
 
   assert.equal(bridge.CLAUDE_REVIEW_TOOLS, "Read,Glob,Grep,Bash");
   assert.deepEqual(bridge.buildClaudeArgs("review this diff", {
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     outputFormat: "json"
   }), [
     "--safe-mode",
@@ -165,7 +167,7 @@ test("Claude reviews use isolated read-only-oriented arguments", async () => {
     "-p",
     "review this diff",
     "--model",
-    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
     "--output-format",
     "json",
     "--no-session-persistence"
@@ -227,13 +229,31 @@ test("repository declares Apache-2.0 licensing", () => {
 });
 
 
-test("current aliases select Opus 5.5 and Fable 5.1 without changing legacy or custom IDs", async () => {
+test("previous Claude pins and provider-specific Haiku aliases remain available", async () => {
   const bridge = await loadBridge();
-  for (const value of ["opus", "claude-opus", "opus5.5", "opus-5.5", "opus 5.5", "opus-5-5", "claude-opus-5-5", " OPUS5.5 "]) {
-    assert.equal(bridge.normalizeModel(value, "review", false), "claude-opus-5-5", value);
+  for (const [alias, expected] of [
+    ["sonnet5.5", "claude-sonnet-5-5"], ["claude-sonnet-5-5", "claude-sonnet-5-5"],
+    ["opus5.5", "claude-opus-5-5"], ["claude-opus-5-5", "claude-opus-5-5"],
+    ["fable5.1", "claude-fable-5-1"], ["claude-fable-5-1", "claude-fable-5-1"],
+    ["haiku5.5", "claude-haiku-5-5"], ["haiku", "haiku"], ["haiku9", "haiku9"],
+    ["Claude Sonnet 5.6", "claude-sonnet-5-6"], ["Claude Opus 5.5", "claude-opus-5-5"],
+    ["Haiku 4.5", "claude-haiku-4-5-20251001"], ["claude-haiku-4-5", "claude-haiku-4-5"],
+    ["Opus 4.7", "claude-opus-4-7"], ["Opus 4.6", "claude-opus-4-6"],
+    ["Mythos 5.2", "claude-mythos-5-2"], ["Mythos 5.1", "claude-mythos-5-1"],
+    ["mythos", "mythos"], ["Claude Opus 5.9", "Claude Opus 5.9"],
+    ["cli:haiku", "haiku"], ["cli:custom", "cli:custom"], ["cli:opus5.5", "cli:opus5.5"],
+  ]) {
+    assert.equal(bridge.normalizeModel(alias, "review", false), expected, alias);
   }
-  for (const value of ["fable", "claude-fable", "fable5.1", "fable-5.1", "fable 5.1", "fable-5-1", "claude-fable-5-1", " FABLE5.1 "]) {
-    assert.equal(bridge.normalizeModel(value, "rescue", false), "claude-fable-5-1", value);
+});
+
+test("current aliases select Opus 5.6 and Fable 5.2 without changing legacy or custom IDs", async () => {
+  const bridge = await loadBridge();
+  for (const value of ["opus", "claude-opus", "opus5.6", "opus-5.6", "opus 5.6", "opus-5-6", "claude-opus-5-6", " OPUS5.6 "]) {
+    assert.equal(bridge.normalizeModel(value, "review", false), "claude-opus-5-6", value);
+  }
+  for (const value of ["fable", "claude-fable", "fable5.2", "fable-5.2", "fable 5.2", "fable-5-2", "claude-fable-5-2", " FABLE5.2 "]) {
+    assert.equal(bridge.normalizeModel(value, "rescue", false), "claude-fable-5-2", value);
   }
   for (const [value, expected] of [["opus5.0", "claude-opus-5"], ["fable5", "claude-fable-5"], ["fable5.0", "claude-fable-5"], ["claude-fable-5", "claude-fable-5"], ["team-Fable-reviewer", "team-Fable-reviewer"], ["opus9", "opus9"]]) {
     assert.equal(bridge.normalizeModel(value, "review", false), expected);
@@ -269,12 +289,14 @@ test("setup gives version and smoke one shared deadline", async () => {
   const result = bridge.runSetupCheck({ timeout: "100ms" }, {
     now: () => time,
     run: (_command, args, options) => {
+      if (args[0] !== "--version") assert.equal(args[args.indexOf("--model") + 1], "claude-sonnet-5-6");
       budgets.push(options.timeoutMs);
       time += 30;
       return { status: 0, stdout: args[0] === "--version" ? "version" : "OK", stderr: "" };
     }
   });
   assert.equal(result.ready, true);
+  assert.equal(result.model, "claude-sonnet-5-6");
   assert.deepEqual(budgets, [100, 70]);
 });
 
@@ -305,7 +327,7 @@ test("rescue CLI renders edit policy only for explicit opt-in", () => {
     const result = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 10000 });
     assert.equal(result.status, 0, result.stderr);
     const payload = JSON.parse(result.stdout);
-    assert.equal(payload.model, "claude-fable-5-1");
+    assert.equal(payload.model, "claude-fable-5-2");
     assert.equal(payload.timeout, "60m0s");
     assert.doesNotMatch(payload.prompt, /\{\{[A-Z_]+\}\}/);
     assert.match(payload.prompt, allowEdits ? /Use Edit and Write only within/ : /Do not edit files\. This run is investigation/);
@@ -316,14 +338,60 @@ test("rescue CLI renders edit policy only for explicit opt-in", () => {
 });
 
 
-test("Sonnet 5.5 aliases do not change explicitly pinned Sonnet 5 requests", async () => {
+test("Sonnet 5.6 aliases do not change explicitly pinned Sonnet 5 requests", async () => {
   const bridge = await loadBridge();
-  for (const value of ["sonnet", "claude-sonnet", "sonnet5.5", "sonnet-5.5", "sonnet 5.5", "sonnet-5-5", "claude-sonnet-5-5", " SONNET5.5 "]) {
-    assert.equal(bridge.normalizeModel(value, "review", false), "claude-sonnet-5-5", value);
+  for (const value of ["sonnet", "claude-sonnet", "sonnet5.6", "sonnet-5.6", "sonnet 5.6", "sonnet-5-6", "claude-sonnet-5-6", " SONNET5.6 "]) {
+    assert.equal(bridge.normalizeModel(value, "review", false), "claude-sonnet-5-6", value);
   }
   for (const value of ["sonnet5", "sonnet-5", "sonnet 5", "sonnet5.0", "claude-sonnet-5"]) {
     assert.equal(bridge.normalizeModel(value, "review", false), "claude-sonnet-5", value);
   }
+});
+
+test("Claude arguments forward only the selected effort level", async () => {
+  const bridge = await loadBridge();
+  for (const effort of ["low", "medium", "high", "xhigh", "max"]) {
+    const { options } = bridge.parseArgs(["--effort", effort]);
+    bridge.validateCommandOptions("adversarial-review", options);
+    const args = bridge.buildClaudeArgs("check", options);
+    assert.equal(args[args.indexOf("--effort") + 1], effort);
+  }
+  assert.equal(bridge.buildClaudeArgs("check").includes("--effort"), false);
+  assert.throws(() => bridge.parseArgs(["--effort"]), /Missing value/);
+  assert.throws(() => bridge.validateCommandOptions("setup", { effort: "low" }), /not valid/);
+  assert.throws(() => bridge.validateCommandOptions("review", { effort: "ultracode" }), /Invalid --effort/);
+});
+
+test("Claude effort overrides take precedence over deep and adversarial defaults", () => {
+  const dryRun = (command, ...flags) => spawnSync(process.execPath, [
+    BRIDGE_SCRIPT, command, "--dry-run", "--json", ...flags,
+  ], { encoding: "utf8", timeout: 10000 });
+  for (const [command, flags, model, timeout, effort] of [
+    ["review", [], "claude-sonnet-5-6", "15m0s", undefined],
+    ["rescue", [], "claude-sonnet-5-6", "15m0s", undefined],
+    ["review", ["--model", "opus"], "claude-opus-5-6", "45m0s", undefined],
+    ["review", ["--model", "cli:opus"], "opus", "45m0s", undefined],
+    ["rescue", ["--model", "cli:fable"], "fable", "60m0s", undefined],
+    ["adversarial-review", ["--model", "cli:sonnet"], "sonnet", "15m0s", "high"],
+    ["review", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
+    ["rescue", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
+    ["adversarial-review", [], "claude-opus-5-6", "45m0s", "high"],
+    ["adversarial-review", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
+    ["adversarial-review", ["--model", "sonnet"], "claude-sonnet-5-6", "15m0s", "high"],
+    ["adversarial-review", ["--effort", "low"], "claude-opus-5-6", "45m0s", "low"],
+    ["adversarial-review", ["--deep", "--effort", "max", "--timeout", "8m"], "claude-opus-5-6", "8m", "max"],
+  ]) {
+    const result = dryRun(command, ...flags);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout);
+    assert.equal(payload.model, model);
+    assert.equal(payload.effort, effort);
+    assert.equal(payload.timeout, timeout);
+    assert.ok(payload.prompt.includes(`selected hard timeout (${timeout})`));
+  }
+  const invalid = dryRun("adversarial-review", "--effort", "typo");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /Invalid --effort/);
 });
 
 test("selected Claude defaults and shorter or longer overrides reach every mode prompt", () => {

@@ -38,19 +38,19 @@ Once a finding has enough static evidence, report it; if evidence remains insuff
 
 Executable validation, Opus, `--deep`, retries, and fixes each require explicit user intent. Do not infer that intent from risk, difficulty, a failed attempt, or a rescue request.
 
-Normalize model shorthand only after the user explicitly selects a model:
+Honor the user's model selection. Use Fable only when explicitly requested. If the user requests `low`, `medium`, `high`, `xhigh` or `max`, pass `--effort <level>` to override the default for this run.
 
-- `sonnet` or `sonnet5.5` -> `claude-sonnet-5-5`; explicit `sonnet5` or `sonnet-5` -> `claude-sonnet-5`
-- `opus` or `opus5.5` -> `claude-opus-5-5`; `fable` or `fable5.1` -> `claude-fable-5-1`
-- Explicit `opus5` / `claude-opus-5` and `fable5` / `claude-fable-5` remain pinned to version 5
-- `opus4.8` or `opus 4.8` -> `claude-opus-4-8`
+- `sonnet` and `sonnet5.6` select `claude-sonnet-5-6`.
+- `opus` and `opus5.6` select `claude-opus-5-6`. `fable` and `fable5.2` select `claude-fable-5-2`.
+- `haiku5.5` selects `claude-haiku-5-5`. Pass `haiku` through to Claude Code.
+- Preserve explicit versions such as `sonnet5.5`, `opus5.5`, `fable5.1`, `sonnet5`, `opus5`, `fable5` and `opus4.8`. The bridge also recognizes `opus 4.8` and `opsu4.8`.
 
-Use Fable 5.1 only when the user explicitly requests Fable.
+Only when the user asks Claude Code to choose the version, pass `--model cli:sonnet`, `cli:opus`, `cli:fable` or `cli:haiku` for the requested family. The CLI may resolve a different version from the bridge default. Preserve an explicit version even when it is absent from the CLI list. Never switch models automatically.
 
 ## Mode Selection
 
-- Use `claude-sonnet-5-5` by default for investigation, log interpretation, and fix planning.
-- Use `claude-opus-5-5` only when the user explicitly asks for Opus or `--deep`.
+- Use `claude-sonnet-5-6` by default for investigation, log interpretation, and fix planning.
+- For an explicit Opus request, use `--model opus`. Use `--deep` for an explicit deep pass with Opus 5.6 and `xhigh` effort. Without `--deep` or an explicit effort request, leave effort to Claude Code.
 - Do not retry, add reviewers, or change models after a failed attempt unless the user directly requests another pass.
 - If the user asks only for investigation, return findings and a plan; make a constrained fix only when explicitly requested.
 
@@ -84,6 +84,6 @@ node .\scripts\claude-bridge.mjs rescue --allow-edits --scope "<authorized fix s
 
 If using this skill from its installed plugin cache, resolve the helper relative to this `SKILL.md` as `../../scripts/claude-bridge.mjs`.
 
-Use `--deep` or `--model claude-opus-5-5` only when the user explicitly requests Opus. The default timeout is `15m0s`, `45m0s` for model names containing `opus`, or `60m0s` for model names containing `fable`; an explicit `--timeout <duration>` overrides it.
+The default timeout is `15m0s`, `45m0s` for Opus or `60m0s` for Fable. Use `--timeout <duration>` for an explicit override.
 
 Treat Claude output as advisory. Preserve observed facts, inferences, open questions, and next steps. Verify code claims, command claims, and proposed fixes locally. If Claude was not successfully invoked, report the failure and do not invent a substitute rescue answer.

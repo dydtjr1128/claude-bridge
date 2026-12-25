@@ -34,21 +34,21 @@ Start with the exact diff or named files in scope and inspect only directly rele
 Do not perform repository-wide discovery, recursively follow references, or pursue speculative context.
 Once a finding has enough static evidence, report it; if evidence remains insufficient, state the uncertainty and remaining gap instead of continuing to investigate.
 
-Executable validation, Opus, `--deep`, retries, and fixes each require explicit user intent. Do not infer that intent from risk, difficulty, a failed review, or an adversarial review request.
+Executable validation, `--deep`, retries and fixes each require explicit user intent. Do not infer that intent from risk, difficulty, a failed review, or an adversarial review request.
 
-Normalize shorthand only after the user explicitly selects a model:
+Honor the user's model selection. Use Fable only when explicitly requested. If the user requests `low`, `medium`, `high`, `xhigh` or `max`, pass `--effort <level>` to override the default for this run.
 
-- `sonnet` or `sonnet5.5` -> `claude-sonnet-5-5`; explicit `sonnet5` or `sonnet-5` -> `claude-sonnet-5`
-- `opus` or `opus5.5` -> `claude-opus-5-5`; `fable` or `fable5.1` -> `claude-fable-5-1`
-- Explicit `opus5` / `claude-opus-5` and `fable5` / `claude-fable-5` remain pinned to version 5
-- `opus4.8` or `opus 4.8` -> `claude-opus-4-8`
+- `sonnet` and `sonnet5.6` select `claude-sonnet-5-6`.
+- `opus` and `opus5.6` select `claude-opus-5-6`. `fable` and `fable5.2` select `claude-fable-5-2`.
+- `haiku5.5` selects `claude-haiku-5-5`. Pass `haiku` through to Claude Code.
+- Preserve explicit versions such as `sonnet5.5`, `opus5.5`, `fable5.1`, `sonnet5`, `opus5`, `fable5` and `opus4.8`. The bridge also recognizes `opus 4.8` and `opsu4.8`.
 
-Use Fable 5.1 only when the user explicitly requests Fable.
+Only when the user asks Claude Code to choose the version, pass `--model cli:sonnet`, `cli:opus`, `cli:fable` or `cli:haiku` for the requested family. The CLI may resolve a different version from the bridge default. Preserve an explicit version even when it is absent from the CLI list. Never switch models automatically.
 
 ## Model Selection
 
-- Use `claude-sonnet-5-5` for the default challenge review.
-- Use `claude-opus-5-5` only when the user explicitly asks for Opus or `--deep`.
+- Adversarial review defaults to `claude-opus-5-6` with `high` effort. For an explicitly requested deep adversarial review, use `--deep` for `xhigh` effort.
+- Honor an explicitly requested alternative with `--model`.
 - Do not add reviewers or change models after a failure unless the user directly requests another pass.
 
 ## Adversarial Prompt
@@ -84,7 +84,7 @@ node .\scripts\claude-bridge.mjs adversarial-review --scope "all current uncommi
 
 If using this skill from its installed plugin cache, resolve the helper relative to this `SKILL.md` as `../../scripts/claude-bridge.mjs`.
 
-Use `--deep` or `--model claude-opus-5-5` only when the user explicitly requests Opus. The default timeout is `15m0s`, `45m0s` for model names containing `opus`, or `60m0s` for model names containing `fable`; an explicit `--timeout <duration>` overrides it.
+The default Opus timeout is `45m0s`. Other models use `15m0s`, except Fable at `60m0s`. An explicit `--timeout <duration>` overrides the model timeout.
 
 The helper stores prompt, JSON, markdown, and logs under `.codex/claude-bridge/`.
 
