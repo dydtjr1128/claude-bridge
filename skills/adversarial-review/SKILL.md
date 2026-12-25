@@ -84,7 +84,7 @@ node .\scripts\claude-bridge.mjs adversarial-review --scope "all current uncommi
 
 If using this skill from its installed plugin cache, resolve the helper relative to this `SKILL.md` as `../../scripts/claude-bridge.mjs`.
 
-The default Opus timeout is `45m0s`. Other models use `15m0s`, except Fable at `60m0s`. An explicit `--timeout <duration>` overrides the model timeout.
+The maximum wait is `25m0s` for `review` and `rescue`, or `45m0s` for `adversarial-review` and any run with `--deep`. Use `--timeout <duration>` for an explicit override. Model selection alone keeps the limit for the selected command.
 
 The helper stores prompt, JSON, markdown, and logs under `.codex/claude-bridge/`.
 

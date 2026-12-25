@@ -16,23 +16,15 @@ const SETUP_OPTIONS = new Set(["cwd", "timeout", "json", "help"]);
 const SONNET = "claude-sonnet-5-6";
 const OPUS = "claude-opus-5-6";
 const FABLE = "claude-fable-5-2";
-export const CLAUDE_DEFAULT_TIMEOUT = "15m0s";
-export const CLAUDE_SLOW_MODEL_TIMEOUT = "45m0s";
-export const CLAUDE_FABLE_TIMEOUT = "60m0s";
+export const CLAUDE_DEFAULT_TIMEOUT = "25m0s";
+const EXTENDED_TIMEOUT = "45m0s";
 export const CLAUDE_SETUP_TIMEOUT = "2m0s";
 export const CLAUDE_REVIEW_TOOLS = "Read,Glob,Grep,Bash";
 export const CLAUDE_EDIT_TOOLS = `${CLAUDE_REVIEW_TOOLS},Edit,Write`;
 export const DEFAULT_REVIEW_SCOPE = "all current uncommitted changes in this repository, including staged, unstaged, and untracked files";
 
-export function defaultTimeoutForModel(model) {
-  const normalized = String(model);
-  if (/fable/i.test(normalized)) {
-    return CLAUDE_FABLE_TIMEOUT;
-  }
-  if (/opus/i.test(normalized)) {
-    return CLAUDE_SLOW_MODEL_TIMEOUT;
-  }
-  return CLAUDE_DEFAULT_TIMEOUT;
+export function defaultReviewTimeout(command, deep = false) {
+  return deep || command === "adversarial-review" ? EXTENDED_TIMEOUT : CLAUDE_DEFAULT_TIMEOUT;
 }
 
 function defaultEffort(command, deep) {
@@ -80,7 +72,7 @@ function usage() {
     "Options:",
     "  --cwd <path>          Run from this repository path.",
     "  --output-dir <path>   Store Claude JSON, log, prompt, and markdown output here.",
-    `  --timeout <duration>  Stop setup after ${CLAUDE_SETUP_TIMEOUT}, or a review after ${CLAUDE_DEFAULT_TIMEOUT} (Opus: ${CLAUDE_SLOW_MODEL_TIMEOUT}; Fable: ${CLAUDE_FABLE_TIMEOUT}).`,
+    `  --timeout <duration>  Maximum wait: ${CLAUDE_DEFAULT_TIMEOUT} for review and rescue, ${EXTENDED_TIMEOUT} for adversarial-review or --deep, ${CLAUDE_SETUP_TIMEOUT} for setup.`,
     "  --dry-run             Print the generated prompt without calling Claude.",
     "  --json                Print machine-readable wrapper output.",
     `  --model <model>       Defaults to ${OPUS} for adversarial-review and ${SONNET} for review and rescue.`,
@@ -339,7 +331,7 @@ function handleClaudeCommand(command, options, positionals) {
   const language = options.language ?? "Korean unless the user requested another language";
   const model = normalizeModel(options.model, command, Boolean(options.deep));
   const selection = { model, effort: options.effort ?? defaultEffort(command, options.deep) };
-  const timeout = String(options.timeout ?? defaultTimeoutForModel(model)).trim();
+  const timeout = String(options.timeout ?? defaultReviewTimeout(command, options.deep)).trim();
   const timeoutMs = parseDuration(timeout);
   const outputDir = path.resolve(
     cwd,

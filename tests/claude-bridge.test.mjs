@@ -28,13 +28,12 @@ test("parseDuration accepts bounded duration syntax and rejects invalid values",
   }
 });
 
-test("default timeout scales with the selected Claude model", async () => {
+test("Claude review limits depend on the command and deep mode", async () => {
   const bridge = await loadBridge();
-
-  assert.equal(bridge.defaultTimeoutForModel("claude-sonnet-5-6"), "15m0s");
-  assert.equal(bridge.defaultTimeoutForModel("claude-opus-5"), "45m0s");
-  assert.equal(bridge.defaultTimeoutForModel("claude-opus-4-8"), "45m0s");
-  assert.equal(bridge.defaultTimeoutForModel("team-fable-reviewer"), "60m0s");
+  assert.equal(bridge.defaultReviewTimeout("review"), "25m0s");
+  assert.equal(bridge.defaultReviewTimeout("rescue"), "25m0s");
+  assert.equal(bridge.defaultReviewTimeout("adversarial-review"), "45m0s");
+  assert.equal(bridge.defaultReviewTimeout("review", true), "45m0s");
 });
 
 test("explicit legacy Opus aliases stay pinned while deep selects Opus 5.6", async () => {
@@ -217,9 +216,9 @@ test("skills limit preflight and verification to explicit, static actions", () =
 
   const readme = readFileSync(path.join(ROOT_DIR, "README.md"), "utf8");
   assert.match(readme, /--timeout <duration>/);
-  assert.match(readme, /15m0s/);
+  assert.match(readme, /\b25m0s\b/);
   assert.match(readme, /45m0s/);
-  assert.match(readme, /60m0s/);
+  assert.doesNotMatch(readme, /\b(?:15|60)m0s\b/);
   assert.match(readme, /explicit user intent/i);
 });
 
@@ -258,8 +257,6 @@ test("current aliases select Opus 5.6 and Fable 5.2 without changing legacy or c
   for (const [value, expected] of [["opus5.0", "claude-opus-5"], ["fable5", "claude-fable-5"], ["fable5.0", "claude-fable-5"], ["claude-fable-5", "claude-fable-5"], ["team-Fable-reviewer", "team-Fable-reviewer"], ["opus9", "opus9"]]) {
     assert.equal(bridge.normalizeModel(value, "review", false), expected);
   }
-  assert.equal(bridge.defaultTimeoutForModel(bridge.normalizeModel("opus", "review", false)), "45m0s");
-  assert.equal(bridge.defaultTimeoutForModel(bridge.normalizeModel("fable", "review", false)), "60m0s");
 });
 
 test("CLI rejects unknown and conflicting flags and limits edit opt-in to rescue", async () => {
@@ -328,7 +325,7 @@ test("rescue CLI renders edit policy only for explicit opt-in", () => {
     assert.equal(result.status, 0, result.stderr);
     const payload = JSON.parse(result.stdout);
     assert.equal(payload.model, "claude-fable-5-2");
-    assert.equal(payload.timeout, "60m0s");
+    assert.equal(payload.timeout, "25m0s");
     assert.doesNotMatch(payload.prompt, /\{\{[A-Z_]+\}\}/);
     assert.match(payload.prompt, allowEdits ? /Use Edit and Write only within/ : /Do not edit files\. This run is investigation/);
   }
@@ -367,17 +364,17 @@ test("Claude effort overrides take precedence over deep and adversarial defaults
     BRIDGE_SCRIPT, command, "--dry-run", "--json", ...flags,
   ], { encoding: "utf8", timeout: 10000 });
   for (const [command, flags, model, timeout, effort] of [
-    ["review", [], "claude-sonnet-5-6", "15m0s", undefined],
-    ["rescue", [], "claude-sonnet-5-6", "15m0s", undefined],
-    ["review", ["--model", "opus"], "claude-opus-5-6", "45m0s", undefined],
-    ["review", ["--model", "cli:opus"], "opus", "45m0s", undefined],
-    ["rescue", ["--model", "cli:fable"], "fable", "60m0s", undefined],
-    ["adversarial-review", ["--model", "cli:sonnet"], "sonnet", "15m0s", "high"],
+    ["review", [], "claude-sonnet-5-6", "25m0s", undefined],
+    ["rescue", [], "claude-sonnet-5-6", "25m0s", undefined],
+    ["review", ["--model", "opus"], "claude-opus-5-6", "25m0s", undefined],
+    ["review", ["--model", "cli:opus"], "opus", "25m0s", undefined],
+    ["rescue", ["--model", "cli:fable"], "fable", "25m0s", undefined],
+    ["adversarial-review", ["--model", "cli:sonnet"], "sonnet", "45m0s", "high"],
     ["review", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
     ["rescue", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
     ["adversarial-review", [], "claude-opus-5-6", "45m0s", "high"],
     ["adversarial-review", ["--deep"], "claude-opus-5-6", "45m0s", "xhigh"],
-    ["adversarial-review", ["--model", "sonnet"], "claude-sonnet-5-6", "15m0s", "high"],
+    ["adversarial-review", ["--model", "sonnet"], "claude-sonnet-5-6", "45m0s", "high"],
     ["adversarial-review", ["--effort", "low"], "claude-opus-5-6", "45m0s", "low"],
     ["adversarial-review", ["--deep", "--effort", "max", "--timeout", "8m"], "claude-opus-5-6", "8m", "max"],
   ]) {
@@ -396,9 +393,10 @@ test("Claude effort overrides take precedence over deep and adversarial defaults
 
 test("selected Claude defaults and shorter or longer overrides reach every mode prompt", () => {
   for (const [command, model, defaultTimeout] of [
-    ["review", "sonnet", "15m0s"],
+    ["review", "sonnet", "25m0s"],
     ["adversarial-review", "opus", "45m0s"],
-    ["rescue", "fable", "60m0s"],
+    ["adversarial-review", "fable", "45m0s"],
+    ["rescue", "fable", "25m0s"],
   ]) {
     for (const timeout of [undefined, "7m30s", "90m0s"]) {
       const args = [BRIDGE_SCRIPT, command, "--dry-run", "--json", "--model", model];

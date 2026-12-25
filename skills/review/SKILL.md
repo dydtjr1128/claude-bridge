@@ -87,7 +87,7 @@ Useful options:
 
 - `--model claude-sonnet-5-6` for the default ordinary review model.
 - `--deep` for an explicitly requested deep review with Opus and `xhigh` effort.
-- `--timeout <duration>` to override the hard limit; the default is `15m0s`, `45m0s` for model names containing `opus`, or `60m0s` for model names containing `fable`.
+- `--timeout <duration>` for an explicit override. The maximum wait is `25m0s` for `review` and `rescue`, or `45m0s` for `adversarial-review` and any run with `--deep`.
 - `--scope "<scope>"` to preserve the user's exact target.
 
 The helper stores prompt, JSON, markdown, and logs under `.codex/claude-bridge/`.

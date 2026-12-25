@@ -84,6 +84,6 @@ node .\scripts\claude-bridge.mjs rescue --allow-edits --scope "<authorized fix s
 
 If using this skill from its installed plugin cache, resolve the helper relative to this `SKILL.md` as `../../scripts/claude-bridge.mjs`.
 
-The default timeout is `15m0s`, `45m0s` for Opus or `60m0s` for Fable. Use `--timeout <duration>` for an explicit override.
+The maximum wait is `25m0s` for `review` and `rescue`, or `45m0s` for `adversarial-review` and any run with `--deep`. Use `--timeout <duration>` for an explicit override. Model selection alone keeps the limit for the selected command.
 
 Treat Claude output as advisory. Preserve observed facts, inferences, open questions, and next steps. Verify code claims, command claims, and proposed fixes locally. If Claude was not successfully invoked, report the failure and do not invent a substitute rescue answer.
